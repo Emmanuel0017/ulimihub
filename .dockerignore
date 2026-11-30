@@ -1,0 +1,36 @@
+# Build context hygiene.
+# Everything here is excluded from the context that gets sent to the Docker
+# daemon, which keeps builds fast and stops local state leaking into images.
+
+# --- Secrets: never bake these into an image ---
+.env
+.env.*
+!.env.example
+
+# --- VCS / CI ---
+.git
+.gitignore
+.github
+
+# --- Node ---
+node_modules
+**/node_modules
+dist
+**/dist
+coverage
+**/coverage
+*.log
+npm-debug.log*
+
+# --- Flutter: not containerised, and it only bloats the context ---
+apps/mobile
+**/.dart_tool
+**/.gradle
+**/build
+
+# --- Editors / OS ---
+.vscode
+.idea
+**/*.iml
+.DS_Store
+Thumbs.db
