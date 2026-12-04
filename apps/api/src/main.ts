@@ -4,6 +4,7 @@ import { ValidationPipe, VersioningType } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import helmet from 'helmet';
 import { AppModule } from './app.module';
+import { PrismaExceptionFilter } from './common/prisma-exception.filter';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
@@ -15,6 +16,7 @@ async function bootstrap() {
   app.useGlobalPipes(
     new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }),
   );
+  app.useGlobalFilters(new PrismaExceptionFilter());
   app.enableShutdownHooks();
 
   const doc = SwaggerModule.createDocument(
@@ -23,6 +25,7 @@ async function bootstrap() {
       .setTitle('Ulimihub API')
       .setVersion('1')
       .addBearerAuth()
+      .addApiKey({ type: 'apiKey', name: 'X-Organisation-Id', in: 'header' }, 'org')
       .build(),
   );
   SwaggerModule.setup('api/docs', app, doc);

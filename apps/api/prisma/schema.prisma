@@ -1,11 +1,11 @@
-// Ulimihub schema. Phase 0: wiring only. Phase 1 adds identity, organisations, memberships, audit.
+// Ulimihub schema. Phase 1: identity. Phase 2: geography, crops, farms, plots, planting cycles.
 //
 // Conventions (apply to every model from here on):
 //  - id: String @id @default(uuid()) @db.Uuid   -> UUIDs so offline clients can mint IDs
 //  - createdAt / updatedAt on every mutable model
 //  - version Int @default(1) on every syncable model (optimistic concurrency / sync)
 //  - organisationId on every tenant-owned model (RLS key)
-//  - geometry columns: Unsupported("geometry(Point,4326)") and access via $queryRaw
+//  - geometry columns: Unsupported("geometry(...)") and access via $queryRaw / $executeRaw
 
 generator client {
   provider        = "prisma-client-js"
@@ -16,4 +16,341 @@ datasource db {
   provider   = "postgresql"
   url        = env("DATABASE_URL")
   extensions = [postgis, pgcrypto]
+}
+
+// ===================== Phase 1 =====================
+
+enum OrganisationType {
+  GOVERNMENT_DEPARTMENT
+  NGO_DONOR
+  COMMERCIAL_FARM
+  AGRIBUSINESS
+  COOPERATIVE
+  INDEPENDENT_FARMER
+  EXTENSION_SERVICE
+}
+
+enum OrganisationStatus {
+  PENDING_APPROVAL
+  ACTIVE
+  SUSPENDED
+}
+
+enum UserStatus {
+  ACTIVE
+  DISABLED
+}
+
+enum MembershipStatus {
+  ACTIVE
+  SUSPENDED
+  REVOKED
+}
+
+// PLATFORM_ADMIN is deliberately NOT here: it is a flag on User, never an org membership.
+enum Role {
+  ORG_ADMIN
+  PROGRAM_MANAGER
+  FARM_MANAGER
+  FIELD_OFFICER
+  AGRONOMIST
+  INVENTORY_MANAGER
+  BUYER
+  SUPPLIER
+  ANALYST
+  FARM_WORKER
+  FARMER
+}
+
+model User {
+  id               String     @id @default(uuid()) @db.Uuid
+  email            String     @unique
+  phone            String?    @unique
+  passwordHash     String     @map("password_hash")
+  fullName         String     @map("full_name")
+  status           UserStatus @default(ACTIVE)
+  isPlatformAdmin  Boolean    @default(false) @map("is_platform_admin")
+  failedLoginCount Int        @default(0) @map("failed_login_count")
+  lockedUntil      DateTime?  @map("locked_until")
+  lastLoginAt      DateTime?  @map("last_login_at")
+  version          Int        @default(1)
+  createdAt        DateTime   @default(now()) @map("created_at")
+  updatedAt        DateTime   @updatedAt @map("updated_at")
+
+  memberships   Membership[]
+  refreshTokens RefreshToken[]
+  farmAccess    FarmAccess[]
+
+  @@map("users")
+}
+
+model Organisation {
+  id          String             @id @default(uuid()) @db.Uuid
+  name        String
+  type        OrganisationType
+  status      OrganisationStatus @default(PENDING_APPROVAL)
+  createdById String?            @map("created_by_id") @db.Uuid
+  version     Int                @default(1)
+  createdAt   DateTime           @default(now()) @map("created_at")
+  updatedAt   DateTime           @updatedAt @map("updated_at")
+
+  memberships Membership[]
+  invitations OrganisationInvitation[]
+  farms       Farm[]
+
+  @@map("organisations")
+}
+
+model Membership {
+  id             String           @id @default(uuid()) @db.Uuid
+  userId         String           @map("user_id") @db.Uuid
+  organisationId String           @map("organisation_id") @db.Uuid
+  role           Role
+  status         MembershipStatus @default(ACTIVE)
+  version        Int              @default(1)
+  createdAt      DateTime         @default(now()) @map("created_at")
+  updatedAt      DateTime         @updatedAt @map("updated_at")
+
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organisation Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, organisationId])
+  @@index([organisationId])
+  @@map("memberships")
+}
+
+model OrganisationInvitation {
+  id             String    @id @default(uuid()) @db.Uuid
+  organisationId String    @map("organisation_id") @db.Uuid
+  email          String
+  role           Role
+  tokenHash      String    @unique @map("token_hash")
+  invitedById    String    @map("invited_by_id") @db.Uuid
+  expiresAt      DateTime  @map("expires_at")
+  acceptedAt     DateTime? @map("accepted_at")
+  revokedAt      DateTime? @map("revoked_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+
+  organisation Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+
+  @@index([organisationId])
+  @@map("organisation_invitations")
+}
+
+model RefreshToken {
+  id           String    @id @default(uuid()) @db.Uuid
+  userId       String    @map("user_id") @db.Uuid
+  familyId     String    @map("family_id") @db.Uuid
+  tokenHash    String    @unique @map("token_hash")
+  expiresAt    DateTime  @map("expires_at")
+  revokedAt    DateTime? @map("revoked_at")
+  replacedById String?   @map("replaced_by_id") @db.Uuid
+  userAgent    String?   @map("user_agent")
+  ipAddress    String?   @map("ip_address")
+  createdAt    DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([familyId])
+  @@map("refresh_tokens")
+}
+
+// Append-only. No FKs on purpose: audit rows must outlive the rows they describe.
+model AuditLog {
+  id             String   @id @default(uuid()) @db.Uuid
+  organisationId String?  @map("organisation_id") @db.Uuid
+  actorUserId    String?  @map("actor_user_id") @db.Uuid
+  action         String
+  entityType     String   @map("entity_type")
+  entityId       String?  @map("entity_id")
+  metadata       Json?
+  ipAddress      String?  @map("ip_address")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  @@index([organisationId, createdAt])
+  @@map("audit_logs")
+}
+
+// ===================== Phase 2: reference data (global, no RLS) =====================
+
+enum GeographicLevel {
+  REGION
+  DISTRICT
+  TRADITIONAL_AUTHORITY
+}
+
+enum CropCategory {
+  CEREAL
+  LEGUME
+  ROOT_TUBER
+  OILSEED
+  VEGETABLE
+  FRUIT
+  CASH_CROP
+  FIBRE
+  OTHER
+}
+
+model GeographicArea {
+  id       String          @id @default(uuid()) @db.Uuid
+  level    GeographicLevel
+  code     String          @unique
+  name     String
+  parentId String?         @map("parent_id") @db.Uuid
+  boundary Unsupported("geometry(MultiPolygon,4326)")?
+  version  Int             @default(1)
+  createdAt DateTime       @default(now()) @map("created_at")
+  updatedAt DateTime       @updatedAt @map("updated_at")
+
+  parent   GeographicArea?  @relation("AreaTree", fields: [parentId], references: [id])
+  children GeographicArea[] @relation("AreaTree")
+  districtFarms Farm[]      @relation("FarmDistrict")
+  taFarms       Farm[]      @relation("FarmTa")
+
+  @@index([level, parentId])
+  @@index([boundary], type: Gist)
+  @@map("geographic_areas")
+}
+
+model Crop {
+  id              String       @id @default(uuid()) @db.Uuid
+  name            String       @unique
+  scientificName  String?      @map("scientific_name")
+  category        CropCategory
+  maturityDaysMin Int?         @map("maturity_days_min")
+  maturityDaysMax Int?         @map("maturity_days_max")
+  active          Boolean      @default(true)
+  version         Int          @default(1)
+  createdAt       DateTime     @default(now()) @map("created_at")
+  updatedAt       DateTime     @updatedAt @map("updated_at")
+
+  plantingCycles PlantingCycle[]
+
+  @@map("crops")
+}
+
+// ===================== Phase 2: tenant-owned farm data (RLS) =====================
+
+enum FarmStatus {
+  ACTIVE
+  ARCHIVED
+}
+
+enum FarmAccessLevel {
+  VIEW
+  WORK
+  MANAGE
+}
+
+enum PlotStatus {
+  ACTIVE
+  ARCHIVED
+}
+
+enum PlantingCycleStatus {
+  PLANNED
+  ACTIVE
+  HARVESTED
+  ABANDONED
+}
+
+model Farm {
+  id             String     @id @default(uuid()) @db.Uuid
+  organisationId String     @map("organisation_id") @db.Uuid
+  name           String
+  description    String?
+  status         FarmStatus @default(ACTIVE)
+  areaHectares   Float?     @map("area_hectares")
+  districtId     String?    @map("district_id") @db.Uuid
+  taAreaId       String?    @map("ta_area_id") @db.Uuid
+  location       Unsupported("geometry(Point,4326)")?
+  createdById    String?    @map("created_by_id") @db.Uuid
+  version        Int        @default(1)
+  createdAt      DateTime   @default(now()) @map("created_at")
+  updatedAt      DateTime   @updatedAt @map("updated_at")
+
+  organisation Organisation    @relation(fields: [organisationId], references: [id], onDelete: Restrict)
+  district     GeographicArea? @relation("FarmDistrict", fields: [districtId], references: [id])
+  taArea       GeographicArea? @relation("FarmTa", fields: [taAreaId], references: [id])
+  plots        FarmPlot[]
+  access       FarmAccess[]
+
+  @@unique([organisationId, name])
+  @@unique([id, organisationId])
+  @@index([organisationId])
+  @@index([districtId])
+  @@index([location], type: Gist)
+  @@map("farms")
+}
+
+// Who may touch which farm inside an organisation (ORG_ADMIN bypasses this).
+model FarmAccess {
+  id             String          @id @default(uuid()) @db.Uuid
+  organisationId String          @map("organisation_id") @db.Uuid
+  farmId         String          @map("farm_id") @db.Uuid
+  userId         String          @map("user_id") @db.Uuid
+  level          FarmAccessLevel
+  createdAt      DateTime        @default(now()) @map("created_at")
+  updatedAt      DateTime        @updatedAt @map("updated_at")
+
+  farm Farm @relation(fields: [farmId, organisationId], references: [id, organisationId], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([farmId, userId])
+  @@index([userId])
+  @@index([organisationId])
+  @@map("farm_access")
+}
+
+model FarmPlot {
+  id             String     @id @default(uuid()) @db.Uuid
+  organisationId String     @map("organisation_id") @db.Uuid
+  farmId         String     @map("farm_id") @db.Uuid
+  name           String
+  areaHectares   Float?     @map("area_hectares")
+  soilType       String?    @map("soil_type")
+  irrigated      Boolean    @default(false)
+  notes          String?
+  status         PlotStatus @default(ACTIVE)
+  boundary       Unsupported("geometry(Polygon,4326)")?
+  version        Int        @default(1)
+  createdAt      DateTime   @default(now()) @map("created_at")
+  updatedAt      DateTime   @updatedAt @map("updated_at")
+
+  farm   Farm            @relation(fields: [farmId, organisationId], references: [id, organisationId], onDelete: Cascade)
+  cycles PlantingCycle[]
+
+  @@unique([farmId, name])
+  @@unique([id, organisationId])
+  @@index([organisationId])
+  @@index([boundary], type: Gist)
+  @@map("farm_plots")
+}
+
+model PlantingCycle {
+  id                  String              @id @default(uuid()) @db.Uuid
+  organisationId      String              @map("organisation_id") @db.Uuid
+  plotId              String              @map("plot_id") @db.Uuid
+  cropId              String              @map("crop_id") @db.Uuid
+  season              String
+  variety             String?
+  status              PlantingCycleStatus @default(PLANNED)
+  plannedPlantingDate DateTime?           @map("planned_planting_date") @db.Date
+  plantingDate        DateTime?           @map("planting_date") @db.Date
+  expectedHarvestDate DateTime?           @map("expected_harvest_date") @db.Date
+  endedOn             DateTime?           @map("ended_on") @db.Date
+  areaPlantedHa       Float?              @map("area_planted_ha")
+  notes               String?
+  createdById         String?             @map("created_by_id") @db.Uuid
+  version             Int                 @default(1)
+  createdAt           DateTime            @default(now()) @map("created_at")
+  updatedAt           DateTime            @updatedAt @map("updated_at")
+
+  plot FarmPlot @relation(fields: [plotId, organisationId], references: [id, organisationId], onDelete: Restrict)
+  crop Crop     @relation(fields: [cropId], references: [id])
+
+  @@index([organisationId, plotId])
+  @@index([organisationId, season])
+  @@map("planting_cycles")
 }
