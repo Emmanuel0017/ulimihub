@@ -4,7 +4,7 @@ import { Throttle } from '@nestjs/throttler';
 import { Role } from '@prisma/client';
 import { Request } from 'express';
 import { AuthUser, TenantContext } from '../auth/auth.types';
-import { CurrentUser, OrgAccess, Tenant } from '../auth/auth.decorators';
+import { CurrentUser, OrgAccess, Tenant } from '../auth/decorators';
 import { PageQueryDto } from '../common/page-query.dto';
 import { AcceptInvitationDto, CreateInvitationDto, UpdateMembershipDto } from './dto';
 import { MembershipsService } from './memberships.service';

@@ -1,7 +1,7 @@
 import { Controller, Get, ServiceUnavailableException } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { PrismaService } from '../prisma/prisma.service';
-import { Public } from 'src/auth/auth.decorators';
+import { Public } from 'src/auth/decorators';
 
 @Public()
 @ApiTags('health')

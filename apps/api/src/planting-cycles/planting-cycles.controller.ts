@@ -2,7 +2,7 @@ import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query, Req } 
 import { ApiBearerAuth, ApiSecurity, ApiTags } from '@nestjs/swagger';
 import { Request } from 'express';
 import { TenantContext } from '../auth/auth.types';
-import { OrgAccess, Tenant } from '../auth/auth.decorators';
+import { OrgAccess, Tenant } from '../auth/decorators';
 import { CreatePlantingCycleDto, ListCyclesQueryDto, TransitionCycleDto } from './dto';
 import { PlantingCyclesService } from './planting-cycles.service';
 

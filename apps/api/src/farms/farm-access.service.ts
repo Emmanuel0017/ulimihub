@@ -30,4 +30,19 @@ export class FarmAccessService {
     }
     return farm;
   }
+
+  /** Non-throwing check, used to hide money fields from lower access levels. */
+  async has(
+    tx: Prisma.TransactionClient,
+    t: TenantContext,
+    farmId: string,
+    level: FarmAccessLevel,
+  ): Promise<boolean> {
+    if (t.role === 'ORG_ADMIN') return true;
+    const grant = await tx.farmAccess.findUnique({
+      where: { farmId_userId: { farmId, userId: t.userId } },
+      select: { level: true },
+    });
+    return !!grant && RANK[grant.level] >= RANK[level];
+  }
 }

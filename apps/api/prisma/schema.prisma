@@ -275,6 +275,9 @@ model Farm {
   taArea       GeographicArea? @relation("FarmTa", fields: [taAreaId], references: [id])
   plots        FarmPlot[]
   access       FarmAccess[]
+  activities   FarmActivity[]
+  harvests     Harvest[]
+  expenses     Expense[]
 
   @@unique([organisationId, name])
   @@unique([id, organisationId])
@@ -282,25 +285,6 @@ model Farm {
   @@index([districtId])
   @@index([location], type: Gist)
   @@map("farms")
-}
-
-// Who may touch which farm inside an organisation (ORG_ADMIN bypasses this).
-model FarmAccess {
-  id             String          @id @default(uuid()) @db.Uuid
-  organisationId String          @map("organisation_id") @db.Uuid
-  farmId         String          @map("farm_id") @db.Uuid
-  userId         String          @map("user_id") @db.Uuid
-  level          FarmAccessLevel
-  createdAt      DateTime        @default(now()) @map("created_at")
-  updatedAt      DateTime        @updatedAt @map("updated_at")
-
-  farm Farm @relation(fields: [farmId, organisationId], references: [id, organisationId], onDelete: Cascade)
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@unique([farmId, userId])
-  @@index([userId])
-  @@index([organisationId])
-  @@map("farm_access")
 }
 
 model FarmPlot {
@@ -318,8 +302,11 @@ model FarmPlot {
   createdAt      DateTime   @default(now()) @map("created_at")
   updatedAt      DateTime   @updatedAt @map("updated_at")
 
-  farm   Farm            @relation(fields: [farmId, organisationId], references: [id, organisationId], onDelete: Cascade)
-  cycles PlantingCycle[]
+  farm       Farm            @relation(fields: [farmId, organisationId], references: [id, organisationId], onDelete: Cascade)
+  cycles     PlantingCycle[]
+  activities FarmActivity[]
+  harvests   Harvest[]
+  expenses   Expense[]
 
   @@unique([farmId, name])
   @@unique([id, organisationId])
@@ -347,10 +334,155 @@ model PlantingCycle {
   createdAt           DateTime            @default(now()) @map("created_at")
   updatedAt           DateTime            @updatedAt @map("updated_at")
 
-  plot FarmPlot @relation(fields: [plotId, organisationId], references: [id, organisationId], onDelete: Restrict)
-  crop Crop     @relation(fields: [cropId], references: [id])
+  plot       FarmPlot       @relation(fields: [plotId, organisationId], references: [id, organisationId], onDelete: Restrict)
+  crop       Crop           @relation(fields: [cropId], references: [id])
+  activities FarmActivity[]
+  harvests   Harvest[]
+  expenses   Expense[]
 
+  @@unique([id, organisationId])
   @@index([organisationId, plotId])
   @@index([organisationId, season])
   @@map("planting_cycles")
+}
+
+// ===================== Phase 3: farm records (append-only, void instead of edit) =====================
+
+enum ActivityType {
+  LAND_PREPARATION
+  PLANTING
+  WEEDING
+  FERTILIZING
+  SPRAYING
+  IRRIGATION
+  PRUNING
+  SCOUTING
+  HARVESTING
+  OTHER
+}
+
+enum ExpenseCategory {
+  SEED
+  FERTILIZER
+  PESTICIDE
+  LABOUR
+  EQUIPMENT
+  IRRIGATION
+  TRANSPORT
+  STORAGE
+  LAND_RENT
+  OTHER
+}
+
+enum Currency {
+  MWK
+  USD
+}
+
+model FarmActivity {
+  id                String       @id @default(uuid()) @db.Uuid
+  organisationId    String       @map("organisation_id") @db.Uuid
+  farmId            String       @map("farm_id") @db.Uuid
+  plotId            String?      @map("plot_id") @db.Uuid
+  plantingCycleId   String?      @map("planting_cycle_id") @db.Uuid
+  type              ActivityType
+  activityDate      DateTime     @map("activity_date") @db.Date
+  description       String?
+  inputName         String?      @map("input_name")
+  quantity          Float?
+  unit              String?
+  laborHours        Float?       @map("labor_hours")
+  performedByUserId String?      @map("performed_by_user_id") @db.Uuid
+  recordedById      String       @map("recorded_by_id") @db.Uuid
+  voidedAt          DateTime?    @map("voided_at")
+  voidedById        String?      @map("voided_by_id") @db.Uuid
+  voidReason        String?      @map("void_reason")
+  version           Int          @default(1)
+  createdAt         DateTime     @default(now()) @map("created_at")
+  updatedAt         DateTime     @updatedAt @map("updated_at")
+
+  farm  Farm           @relation(fields: [farmId, organisationId], references: [id, organisationId], onDelete: Restrict)
+  plot  FarmPlot?      @relation(fields: [plotId], references: [id], onDelete: Restrict)
+  cycle PlantingCycle? @relation(fields: [plantingCycleId], references: [id], onDelete: Restrict)
+
+  @@index([organisationId, farmId, activityDate])
+  @@index([plotId])
+  @@index([plantingCycleId])
+  @@map("farm_activities")
+}
+
+model Harvest {
+  id              String    @id @default(uuid()) @db.Uuid
+  organisationId  String    @map("organisation_id") @db.Uuid
+  farmId          String    @map("farm_id") @db.Uuid
+  plotId          String    @map("plot_id") @db.Uuid
+  plantingCycleId String    @map("planting_cycle_id") @db.Uuid
+  harvestDate     DateTime  @map("harvest_date") @db.Date
+  quantityKg      Float     @map("quantity_kg")
+  grade           String?
+  revenueAmount   Decimal?  @map("revenue_amount") @db.Decimal(14, 2)
+  currency        Currency  @default(MWK)
+  notes           String?
+  recordedById    String    @map("recorded_by_id") @db.Uuid
+  voidedAt        DateTime? @map("voided_at")
+  voidedById      String?   @map("voided_by_id") @db.Uuid
+  voidReason      String?   @map("void_reason")
+  version         Int       @default(1)
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  farm  Farm          @relation(fields: [farmId, organisationId], references: [id, organisationId], onDelete: Restrict)
+  plot  FarmPlot      @relation(fields: [plotId, organisationId], references: [id, organisationId], onDelete: Restrict)
+  cycle PlantingCycle @relation(fields: [plantingCycleId, organisationId], references: [id, organisationId], onDelete: Restrict)
+
+  @@index([organisationId, farmId, harvestDate])
+  @@index([plantingCycleId])
+  @@map("harvests")
+}
+
+model Expense {
+  id              String          @id @default(uuid()) @db.Uuid
+  organisationId  String          @map("organisation_id") @db.Uuid
+  farmId          String          @map("farm_id") @db.Uuid
+  plotId          String?         @map("plot_id") @db.Uuid
+  plantingCycleId String?         @map("planting_cycle_id") @db.Uuid
+  category        ExpenseCategory
+  amount          Decimal         @db.Decimal(14, 2)
+  currency        Currency        @default(MWK)
+  expenseDate     DateTime        @map("expense_date") @db.Date
+  description     String?
+  recordedById    String          @map("recorded_by_id") @db.Uuid
+  voidedAt        DateTime?       @map("voided_at")
+  voidedById      String?         @map("voided_by_id") @db.Uuid
+  voidReason      String?         @map("void_reason")
+  version         Int             @default(1)
+  createdAt       DateTime        @default(now()) @map("created_at")
+  updatedAt       DateTime        @updatedAt @map("updated_at")
+
+  farm  Farm           @relation(fields: [farmId, organisationId], references: [id, organisationId], onDelete: Restrict)
+  plot  FarmPlot?      @relation(fields: [plotId], references: [id], onDelete: Restrict)
+  cycle PlantingCycle? @relation(fields: [plantingCycleId], references: [id], onDelete: Restrict)
+
+  @@index([organisationId, farmId, expenseDate])
+  @@index([plantingCycleId])
+  @@map("expenses")
+}
+
+// Who may touch which farm inside an organisation (ORG_ADMIN bypasses this).
+model FarmAccess {
+  id             String          @id @default(uuid()) @db.Uuid
+  organisationId String          @map("organisation_id") @db.Uuid
+  farmId         String          @map("farm_id") @db.Uuid
+  userId         String          @map("user_id") @db.Uuid
+  level          FarmAccessLevel
+  createdAt      DateTime        @default(now()) @map("created_at")
+  updatedAt      DateTime        @updatedAt @map("updated_at")
+
+  farm Farm @relation(fields: [farmId, organisationId], references: [id, organisationId], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([farmId, userId])
+  @@index([userId])
+  @@index([organisationId])
+  @@map("farm_access")
 }

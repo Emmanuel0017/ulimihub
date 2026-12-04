@@ -26,5 +26,9 @@
     "@nestjs/jwt": "^12.0.5",
     "@nestjs/throttler": "^6.8.0",
     "argon2": "^0.45.2"
+  },
+  "devDependencies": {
+    "@types/jest": "^30.0.0",
+    "@types/node": "^26.6.11"
   }
 }

@@ -4,7 +4,7 @@ import { Throttle } from '@nestjs/throttler';
 import { Request } from 'express';
 import { RequestMeta } from './auth.types';
 import { AuthService } from './auth.service';
-import { Public } from './auth.decorators';
+import { Public } from './decorators';
 import { LoginDto, RefreshDto, RegisterDto } from './dto';
 
 const strict = { default: { limit: 10, ttl: 60_000 } };

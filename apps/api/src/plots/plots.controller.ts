@@ -2,7 +2,7 @@ import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query, Req } 
 import { ApiBearerAuth, ApiSecurity, ApiTags } from '@nestjs/swagger';
 import { Request } from 'express';
 import { TenantContext } from '../auth/auth.types';
-import { OrgAccess, Tenant } from '../auth/auth.decorators';
+import { OrgAccess, Tenant } from '../auth/decorators';
 import { PageQueryDto } from '../common/page-query.dto';
 import { CreatePlotDto, UpdatePlotDto } from './dto';
 import { PlotsService } from './plots.service';

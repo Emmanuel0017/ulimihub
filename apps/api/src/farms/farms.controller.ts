@@ -5,7 +5,7 @@ import { ApiBearerAuth, ApiSecurity, ApiTags } from '@nestjs/swagger';
 import { Role } from '@prisma/client';
 import { Request } from 'express';
 import { TenantContext } from '../auth/auth.types';
-import { OrgAccess, Tenant } from '../auth/auth.decorators';
+import { OrgAccess, Tenant } from '../auth/decorators';
 import { CreateFarmDto, GrantFarmAccessDto, ListFarmsQueryDto, UpdateFarmDto } from './dto';
 import { FarmsService } from './farms.service';
 

@@ -12,7 +12,7 @@ import { JwtService } from '@nestjs/jwt';
 import { isUUID } from 'class-validator';
 import { PrismaService } from '../prisma/prisma.service';
 import { RequestWithCtx } from './auth.types';
-import { IS_PUBLIC, ORG_ACCESS, OrgAccessOptions, PLATFORM_ADMIN_ONLY } from './auth.decorators';
+import { IS_PUBLIC, ORG_ACCESS, OrgAccessOptions, PLATFORM_ADMIN_ONLY } from './decorators';
 
 /**
  * Global guard. Order: public? -> valid access token -> platform-admin check ->

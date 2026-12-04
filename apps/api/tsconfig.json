@@ -2,6 +2,9 @@
   "compilerOptions": {
     "module": "commonjs",
     "target": "ES2022",
+    "rootDir": "./src",
+    "outDir": "./dist",
+    "types": ["node", "jest"],
     "declaration": false,
     "removeComments": true,
     "emitDecoratorMetadata": true,
@@ -9,14 +12,12 @@
     "allowSyntheticDefaultImports": true,
     "esModuleInterop": true,
     "sourceMap": true,
-    "outDir": "./dist",
-    "baseUrl": "./",
     "incremental": true,
     "skipLibCheck": true,
     "strict": true,
     "strictPropertyInitialization": false,
     "forceConsistentCasingInFileNames": true
   },
-  "include": ["src", "test"],
+  "include": ["src"],
   "exclude": ["node_modules", "dist"]
 }

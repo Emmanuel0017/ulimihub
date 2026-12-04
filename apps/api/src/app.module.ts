@@ -16,6 +16,10 @@ import { CropCatalogueModule } from './crop-catalogue/crop-catalogue.module';
 import { FarmsModule } from './farms/farms.module';
 import { PlotsModule } from './plots/plots.module';
 import { PlantingCyclesModule } from './planting-cycles/planting-cycles.module';
+import { FarmActivitiesModule } from './farm-activities/farm-activities.module';
+import { HarvestsModule } from './harvests/harvests.module';
+import { ExpensesModule } from './expenses/expenses.module';
+import { FarmReportsModule } from './farm-reports/farm-reports.module';
 
 @Module({
   imports: [
@@ -38,6 +42,10 @@ import { PlantingCyclesModule } from './planting-cycles/planting-cycles.module';
     FarmsModule,
     PlotsModule,
     PlantingCyclesModule,
+    FarmActivitiesModule,
+    HarvestsModule,
+    ExpensesModule,
+    FarmReportsModule,
   ],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
 })

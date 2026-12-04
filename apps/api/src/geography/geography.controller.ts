@@ -2,7 +2,7 @@ import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Put, Query, Req } fr
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Request } from 'express';
 import { AuthUser } from '../auth/auth.types';
-import { CurrentUser, PlatformAdminOnly } from '../auth/auth.decorators';
+import { CurrentUser, PlatformAdminOnly } from '../auth/decorators';
 import { CreateAreaDto, ListAreasQueryDto, LookupQueryDto, SetBoundaryDto } from './dto';
 import { GeographyService } from './geography.service';
 

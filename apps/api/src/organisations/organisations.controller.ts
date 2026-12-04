@@ -3,7 +3,7 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { Request } from 'express';
 import { AuthUser } from '../auth/auth.types';
-import { CurrentUser, PlatformAdminOnly } from '../auth/auth.decorators';
+import { CurrentUser, PlatformAdminOnly } from '../auth/decorators';
 import { CreateOrganisationDto, SetOrganisationStatusDto } from './dto';
 import { OrganisationsService } from './organisations.service';
 
